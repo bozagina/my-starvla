@@ -1,0 +1,112 @@
+run_id: mapanything_llava3d_libero_prune
+run_root_dir: results/Checkpoints
+seed: 42
+trackers: [jsonl, wandb]
+wandb_entity: your_wandb_entity
+wandb_project: starvla_mapanything_llava3d
+is_debug: false
+
+framework:
+  name: MapAnythingLlava3DPI
+  mapanything_llava3d:
+    base_vlm: /2025233147/zzq/SpatialVLA_llava3d/model_zoo/mapanythingllava3d_base_v3
+    attn_implementation: flash_attention_2
+    vl_hidden_dim: 4096
+    prefix_image_dropout_prob: 0.0
+    prefix_lang_dropout_prob: 0.0
+    use_geometric_branch: false
+    num_vlm_layers: 16
+  dino:
+    dino_backbone: dinov2_vits14
+
+  action_model:
+    action_model_type: DiT-B
+    hidden_size: 1024
+    use_concat_cross_context: true
+    cross_attention_assert_inputs: true
+    cross_attention_debug_log_interval: 100
+    add_pos_embed: true
+    max_seq_len: 1024
+    action_dim: 7
+    state_dim: 8
+    future_action_window_size: 7
+    action_horizon: 8
+    past_action_window_size: 0
+    repeated_diffusion_steps: 2
+    noise_beta_alpha: 1.5
+    noise_beta_beta: 1.0
+    noise_s: 0.999
+    num_timestep_buckets: 1000
+    num_inference_timesteps: 4
+    num_target_vision_tokens: 32
+    vl_layer_selection: last
+    diffusion_model_cfg:
+      cross_attention_dim: 4096
+      dropout: 0.1
+      final_dropout: true
+      interleave_self_attention: true
+      norm_type: ada_norm
+      num_layers: 12
+      output_dim: 1024
+      positional_embeddings: null
+
+datasets:
+  vla_data:
+    dataset_py: lerobot_datasets
+    data_root_dir: playground/Datasets/LEROBOT_LIBERO_DATA
+    data_mix: libero_all
+    action_type: delta_qpos
+    CoT_prompt: "Your task is {instruction}. To identify the key objects for your task. Locate their bounding boxes in [x1,y1,x2,y2] format."
+    CoT_answer: bbox
+    default_image_resolution: [3, 224, 224]
+    per_device_batch_size: 6
+    num_workers: 8
+    load_all_data_for_training: true
+    video_backend: torchvision_av
+
+trainer:
+  epochs: 100
+  max_train_steps: 80000
+  num_warmup_steps: 5000
+  save_interval: 5000
+  eval_interval: 100
+  learning_rate:
+    base: 1.0e-05
+    mapanythingllava3d_vlm_interface.model.language_model: 5.0e-06
+    mapanythingllava3d_vlm_interface.model.geometric_model: 5.0e-05
+    mapanythingllava3d_vlm_interface.model.geometric_projector: 5.0e-05
+    mapanythingllava3d_vlm_interface.model.fusion_projector: 5.0e-05
+    mapanythingllava3d_vlm_interface.model.vision_tower: 1.0e-05
+    mapanythingllava3d_vlm_interface.model.vision_projector: 1.0e-05
+    action_model: 2.0e-05
+  lr_scheduler_type: cosine_with_min_lr
+  scheduler_specific_kwargs:
+    min_lr: 1.0e-06
+  freeze_modules: ""
+  early_stopping:
+    enabled: true
+    metric: action_dit_loss
+    mode: min
+    patience: 100000
+    min_delta: 0.0
+  loss_scale:
+    vla: 1.0
+  repeated_diffusion_steps: 2
+  max_grad_norm: 1.0
+  warmup_ratio: 0.1
+  weight_decay: 0.0
+  logging_frequency: 10
+  gradient_clipping: 1.0
+  gradient_accumulation_steps: 8
+
+  optimizer:
+    name: AdamW
+    betas: [0.9, 0.95]
+    eps: 1.0e-08
+    weight_decay: 1.0e-08
+
+  is_resume: false
+  resume_epoch: null
+  resume_step: null
+  enable_gradient_checkpointing: true
+  enable_mixed_precision_training: true
